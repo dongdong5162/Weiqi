@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>围棋 · 双人对弈</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:#f4ede1;color:#3d3327;
+       font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+  .app{max-width:620px;margin:0 auto;padding:12px 12px 28px}
+  header{display:flex;align-items:center;justify-content:space-between;margin:2px 2px 12px}
+  h1{font-size:20px;margin:0;letter-spacing:2px;font-weight:700}
+  h1 small{font-size:11px;color:#9a8a72;font-weight:400;letter-spacing:0;margin-left:6px}
+  .icon-btn{border:0;background:#e8dcc7;color:#5b4636;width:34px;height:34px;border-radius:50%;font-size:16px}
+  .status{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .chip{background:#fff;border:1px solid #e6d9c3;border-radius:999px;padding:6px 12px;font-size:12px;color:#6b5b47}
+  .chip b{color:#2f261d;font-size:13px}
+  .turn{background:#3f3226;color:#fff;border-color:#3f3226}
+  .turn b{color:#ffd89b}
+  .board-wrap{background:#d9ac68;padding:8px;border-radius:14px;
+              box-shadow:0 8px 22px rgba(90,63,30,.22),inset 0 0 0 1px rgba(255,255,255,.25)}
+  canvas{display:block;margin:0 auto;border-radius:6px;touch-action:manipulation;cursor:pointer}
+  .row{display:flex;gap:8px;margin-top:10px}
+  .btn{flex:1;min-width:0;padding:11px 4px;border:0;border-radius:10px;font-size:14px;
+       background:#54402f;color:#fff;transition:transform .08s,opacity .15s}
+  .btn.ghost{background:#e8dcc7;color:#4b3c2c}
+  .btn.accent{background:#a8483a}
+  .btn:active{transform:scale(.97)}
+  .btn:disabled{opacity:.4}
+  .select-row{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;color:#6b5b47}
+  select{flex:1;padding:9px 10px;border:1px solid #e0d1b8;border-radius:10px;background:#fff;
+         color:#3d3327;font-size:14px;font-family:inherit}
+  #msg{min-height:20px;margin-top:10px;font-size:13px;color:#a8483a;text-align:center}
+  .result{margin-top:12px;background:#fff;border:1px solid #e6d9c3;border-radius:12px;padding:14px;
+          font-size:13px;line-height:1.9;display:none}
+  .result h2{margin:0 0 6px;font-size:16px;color:#a8483a}
+  .result .line{display:flex;justify-content:space-between;border-bottom:1px dashed #eee3d2;padding:2px 0}
+  details{margin-top:16px;background:#fff;border:1px solid #e6d9c3;border-radius:12px;padding:10px 14px;
+          font-size:12.5px;color:#6b5b47;line-height:1.85}
+  summary{cursor:pointer;color:#4b3c2c;font-weight:600;font-size:13px}
+  details p{margin:8px 0 0}
+  .kbd{background:#f1e7d6;border-radius:4px;padding:1px 5px}
+  .mask{position:fixed;inset:0;background:rgba(40,30,20,.45);display:none;
+        align-items:center;justify-content:center;z-index:50;padding:20px}
+  .mask.show{display:flex}
+  .dialog{background:#fff;border-radius:16px;padding:20px;width:100%;max-width:320px;
+          box-shadow:0 12px 40px rgba(0,0,0,.28)}
+  .dialog h3{margin:0 0 8px;font-size:16px;color:#3d3327}
+  .dialog p{margin:0 0 16px;font-size:13px;color:#6b5b47;line-height:1.7}
+  .dialog .row{margin:0}
+  .thinking{background:#6b5b47;color:#fff;border-color:#6b5b47}
+  .thinking b{color:#ffe1ad}
+  .thinking::after{content:'';display:inline-block;width:9px;height:9px;margin-left:7px;
+       border:2px solid rgba(255,255,255,.35);border-top-color:#ffe1ad;border-radius:50%;
+       vertical-align:middle;animation:spin .7s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>围棋<small id="subTitle">双人对弈</small></h1>
+    <button class="icon-btn" id="soundBtn" title="音效开关">🔊</button>
+  </header>
+
+  <div class="status">
+    <div class="chip turn" id="turnChip">● <b>黑方落子</b></div>
+    <div class="chip">第 <b id="moveNo">0</b> 手</div>
+    <div class="chip">黑提 <b id="capB">0</b> / 白提 <b id="capW">0</b></div>
+    <div class="chip">贴目 <b>7.5</b></div>
+  </div>
+
+  <div class="board-wrap"><canvas id="board"></canvas></div>
+
+  <div class="row">
+    <button class="btn ghost" id="undoBtn">悔棋</button>
+    <button class="btn ghost" id="passBtn">停一手</button>
+    <button class="btn ghost" id="resetBtn">重新开始</button>
+  </div>
+  <div class="row">
+    <button class="btn" id="scoreBtn">终局数子</button>
+    <button class="btn accent" id="calcBtn" style="display:none">计算胜负</button>
+    <button class="btn ghost" id="resumeBtn" style="display:none">继续对弈</button>
+  </div>
+  <div class="select-row">
+    <span>棋盘</span>
+    <select id="sizeSel">
+      <option value="19">19 路（标准）</option>
+      <option value="13">13 路</option>
+      <option value="9">9 路（快棋）</option>
+    </select>
+    <span id="modeHint">点击交叉点落子</span>
+  </div>
+  <div class="select-row">
+    <span>对战</span>
+    <select id="modeSel">
+      <option value="pvp">双人对弈</option>
+      <option value="aiB">人机 · 我执黑</option>
+      <option value="aiW">人机 · 我执白（AI 先手）</option>
+      <option value="aivai">AI 对 AI（演示）</option>
+    </select>
+  </div>
+  <div class="select-row" id="levelRow" style="display:none">
+    <span>难度</span>
+    <select id="levelSel">
+      <option value="easy">入门 · 随手</option>
+      <option value="normal" selected>标准 · 会算气</option>
+      <option value="hard">进阶 · 多算几步</option>
+    </select>
+    <span id="thinkHint"></span>
+  </div>
+
+  <div id="msg"></div>
+
+  <div class="result" id="resultBox"></div>
+
+  <details>
+    <summary>规则与操作说明</summary>
+    <p>黑白交替落子，棋子靠上下左右相邻的<b>气</b>生存；对方棋块无气即被提走。禁止自杀（落子后自己无气且不提子），采用<b>全局同形禁着</b>处理打劫：不能走出与历史完全相同的局面，需先找劫材。</p>
+    <p>双方连续「停一手」自动进入数子。数子阶段<b>点击棋子可标记/取消整块死子</b>，再点「计算胜负」按中国数子法结算：活子 + 围空，白方加贴目 7.5 子。</p>
+    <p>「悔棋」可逐步撤销；「继续对弈」可回到对局状态继续下。切换棋盘尺寸会清空当前对局。</p>
+    <p>刚下的那一手会用<b>金圈 + 朱红点</b>高亮，悔棋后高亮自动退回更早一手；点「停一手」后高亮消失。</p>
+    <p><b>人机对战</b>：可选你执黑或执白（AI 先手），也有 AI 对 AI 演示。AI 用轻量蒙特卡洛树搜索（UCT + 随机模拟），边算边让出界面，不会卡住；进阶档算得更久。人机模式「悔棋」一次退回你上一手之前（连同 AI 的回应），切换模式、重开或数子都会中止 AI 思考。AI 属于娱乐级棋力，不会做死活精算，长考型局面请用「停一手」收束。</p>
+  </details>
+</div>
+
+<div class="mask" id="confirmMask">
+  <div class="dialog">
+    <h3 id="confirmTitle">确认操作</h3>
+    <p id="confirmText"></p>
+    <div class="row">
+      <button class="btn ghost" id="confirmNo">取消</button>
+      <button class="btn accent" id="confirmYes">确定</button>
+    </div>
+  </div>
+</div>
+
+<script id="go-core">
+/* 纯规则内核：不依赖 DOM，可单独测试 */
+class GoGame {
+  constructor(n = 19, komi = 7.5) {
+    this.n = n;
+    this.komi = komi;
+    this.reset();
+  }
+  reset() {
+    this.board = new Array(this.n * this.n).fill(0);   // 0空 1黑 2白
+    this.toPlay = 1;
+    this.moveNo = 0;
+    this.captures = { 1: 0, 2: 0 };
+    this.passes = 0;
+    this.lastMove = null;
+    this.finished = false;
+    this.history = [];
+    this.posCount = new Map([[this.key(), 1]]);
+  }
+  idx(x, y) { return y * this.n + x; }
+  inside(x, y) { return x >= 0 && y >= 0 && x < this.n && y < this.n; }
+  neighbors(i) {
+    const n = this.n, x = i % n, y = (i - x) / n, r = [];
+    if (x > 0) r.push(i - 1);
+    if (x < n - 1) r.push(i + 1);
+    if (y > 0) r.push(i - n);
+    if (y < n - 1) r.push(i + n);
+    return r;
+  }
+  key(b = this.board) { return b.join(''); }
+  bump(k, d) {
+    const c = (this.posCount.get(k) || 0) + d;
+    if (c > 0) this.posCount.set(k, c); else this.posCount.delete(k);
+  }
+  group(i, b = this.board) {
+    const color = b[i];
+    if (!color) return { stones: [], libs: [] };
+    const seen = new Set([i]), stack = [i], libs = new Set();
+    while (stack.length) {
+      const cur = stack.pop();
+      for (const nb of this.neighbors(cur)) {
+        if (b[nb] === 0) libs.add(nb);
+        else if (b[nb] === color && !seen.has(nb)) { seen.add(nb); stack.push(nb); }
+      }
+    }
+    return { stones: [...seen], libs: [...libs] };
+  }
+  snapshot() {
+    return {
+      board: this.board.slice(), toPlay: this.toPlay, moveNo: this.moveNo,
+      captures: { ...this.captures }, passes: this.passes,
+      lastMove: this.lastMove ? { ...this.lastMove } : null, finished: this.finished
+    };
+  }
+  restore(s) {
+    this.board = s.board.slice(); this.toPlay = s.toPlay; this.moveNo = s.moveNo;
+    this.captures = { ...s.captures }; this.passes = s.passes;
+    this.lastMove = s.lastMove ? { ...s.lastMove } : null; this.finished = s.finished;
+  }
+  play(x, y) {
+    if (this.finished) return { ok: false, msg: '对局已结束，请点「继续对弈」' };
+    if (!this.inside(x, y)) return { ok: false, msg: '超出棋盘' };
+    const i = this.idx(x, y);
+    if (this.board[i] !== 0) return { ok: false, msg: '这里已经有棋子了' };
+
+    const snap = this.snapshot();
+    const me = this.toPlay, opp = 3 - me, b = this.board;
+    b[i] = me;
+
+    // 提掉无气的对方棋块
+    const captured = new Set();
+    for (const nb of this.neighbors(i)) {
+      if (b[nb] === opp) {
+        const g = this.group(nb);
+        if (g.libs.length === 0) for (const s of g.stones) { b[s] = 0; captured.add(s); }
+      }
+    }
+    // 禁止自杀
+    if (this.group(i).libs.length === 0) {
+      this.restore(snap);
+      return { ok: false, msg: '禁止自杀：这一子落下去没有气' };
+    }
+    // 全局同形禁着（含打劫）
+    const nk = this.key();
+    if (this.posCount.has(nk)) {
+      this.restore(snap);
+      return { ok: false, msg: '打劫：不能立即回提，请先找劫材' };
+    }
+
+    this.captures[me] += captured.size;
+    this.moveNo++;
+    this.lastMove = { x, y, color: me };
+    this.passes = 0;
+    this.history.push({ snap, keyAfter: nk });
+    this.bump(nk, 1);
+    this.toPlay = opp;
+    return { ok: true, captured: captured.size };
+  }
+  pass() {
+    if (this.finished) return { ok: false, msg: '对局已结束' };
+    const snap = this.snapshot(), k = this.key();
+    this.history.push({ snap, keyAfter: k });
+    this.bump(k, 1);
+    this.passes++;
+    this.moveNo++;
+    this.lastMove = null;
+    this.toPlay = 3 - this.toPlay;
+    if (this.passes >= 2) this.finished = true;
+    return { ok: true, finished: this.finished };
+  }
+  undo() {
+    if (!this.history.length) return false;
+    const h = this.history.pop();
+    this.bump(this.key(), -1);
+    this.restore(h.snap);
+    return true;
+  }
+  /* 中国数子法：活子 + 围空，白加贴目；dead 为被标记为死子的棋子下标集合 */
+  score(dead = new Set()) {
+    const b = this.board.slice();
+    for (const i of dead) if (b[i]) b[i] = 0;
+    const owner = new Array(b.length).fill(0);  // 空点归属 1/2/0(中立)
+    const visited = new Set();
+    for (let i = 0; i < b.length; i++) {
+      if (b[i] !== 0 || visited.has(i)) continue;
+      const region = [], stack = [i], border = new Set();
+      visited.add(i);
+      while (stack.length) {
+        const cur = stack.pop();
+        region.push(cur);
+        for (const nb of this.neighbors(cur)) {
+          if (b[nb] === 0 && !visited.has(nb)) { visited.add(nb); stack.push(nb); }
+          else if (b[nb] === 1 || b[nb] === 2) border.add(b[nb]);
+        }
+      }
+      const col = border.size === 1 ? [...border][0] : 0;
+      for (const p of region) owner[p] = col;
+    }
+    let bs = 0, ws = 0, bt = 0, wt = 0, neutral = 0;
+    for (let i = 0; i < b.length; i++) {
+      if (b[i] === 1) bs++;
+      else if (b[i] === 2) ws++;
+      else if (owner[i] === 1) bt++;
+      else if (owner[i] === 2) wt++;
+      else neutral++;
+    }
+    const black = bs + bt, white = ws + wt + this.komi;
+    return {
+      black, white, blackStones: bs, whiteStones: ws,
+      blackTerritory: bt, whiteTerritory: wt, neutral,
+      effective: b, owner, diff: black - white,
+      winner: black > white ? '黑' : '白'
+    };
+  }
+}
+globalThis.GoGame = GoGame;
+</script>
+
+<script id="go-ai">
+/* ============ 围棋 AI ============
+   轻量 MCTS（UCT + 启发式先验 + 随机模拟），纯计算不碰 DOM。
+   棋盘用 Int8Array：0 空 / 1 黑 / 2 白；按帧分片运行，界面不卡死。 */
+class GoAI {
+  static nbTable(n) {
+    if (!this._nb) this._nb = {};
+    if (this._nb[n]) return this._nb[n];
+    const t = [];
+    for (let i = 0; i < n * n; i++) {
+      const x = i % n, y = (i - x) / n, a = [];
+      if (x > 0) a.push(i - 1);
+      if (x < n - 1) a.push(i + 1);
+      if (y > 0) a.push(i - n);
+      if (y < n - 1) a.push(i + n);
+      t.push(a);
+    }
+    return (this._nb[n] = t);
+  }
+  constructor(game, level = 'normal') {
+    this.n = game.n;
+    this.komi = game.komi;
+    this.kb = Int8Array.from(game.board);
+    this.toPlay = game.toPlay;
+    this.nb = GoAI.nbTable(this.n);
+    const cfg = { easy: [220, 42, 1200], normal: [800, 70, 2800], hard: [2000, 100, 4800] }[level]
+             || { easy: [220, 42, 1200], normal: [800, 70, 2800], hard: [2000, 100, 4800] }.normal;
+    const scale = this.n === 19 ? .55 : (this.n === 13 ? .8 : 1);
+    this.maxIter = Math.max(60, Math.round(cfg[0] * scale));
+    this.rolloutDepth = cfg[1];
+    this.maxTime = cfg[2];
+  }
+  /* 一块棋的棋子与气数 */
+  block(b, start, nb) {
+    const c = b[start], stones = [start], seen = new Set([start]), libs = new Set(), st = [start];
+    while (st.length) {
+      const cur = st.pop();
+      for (const j of nb[cur]) {
+        if (b[j] === 0) libs.add(j);
+        else if (b[j] === c && !seen.has(j)) { seen.add(j); stones.push(j); st.push(j); }
+      }
+    }
+    return { stones, libs: libs.size };
+  }
+  /* 落子是否合法（不修改棋盘）：有邻空 / 能提子 / 连接后仍有气 */
+  simLegal(b, i, c, nb) {
+    if (b[i] !== 0) return false;
+    for (const j of nb[i]) if (b[j] === 0) return true;
+    const opp = 3 - c;
+    for (const j of nb[i]) if (b[j] === opp && this.block(b, j, nb).libs === 1) return true;
+    for (const j of nb[i]) if (b[j] === c && this.block(b, j, nb).libs > 1) return true;
+    return false;
+  }
+  /* 真正落子并提子，返回提子数 */
+  simPlay(b, i, c, nb) {
+    const opp = 3 - c;
+    b[i] = c;
+    let cap = 0;
+    const seen = new Set();
+    for (const j of nb[i]) {
+      if (b[j] !== opp || seen.has(j)) continue;
+      const g = this.block(b, j, nb);
+      for (const s of g.stones) seen.add(s);
+      if (g.libs === 0) for (const s of g.stones) { b[s] = 0; cap++; }
+    }
+    return cap;
+  }
+  capScore(b, i, c, nb) {
+    const opp = 3 - c;
+    let s = 0, emp = 0;
+    const seenO = new Set(), seenM = new Set();
+    for (const j of nb[i]) {
+      if (b[j] === 0) { emp++; continue; }
+      if (b[j] === opp && !seenO.has(j)) {
+        const g = this.block(b, j, nb);
+        for (const x of g.stones) seenO.add(x);
+        if (g.libs === 1) s += 40 + g.stones.length * 8;
+        else if (g.libs === 2) s += 12;
+      } else if (b[j] === c && !seenM.has(j)) {
+        const g = this.block(b, j, nb);
+        for (const x of g.stones) seenM.add(x);
+        if (g.libs === 1) s += 35 + g.stones.length * 6;
+      }
+    }
+    if (emp === 0) s -= 30;   // 不填自己的眼
+    return s;
+  }
+  /* 树的候选点：紧邻棋子的空点 + 启发式先验，按分值排序截断 */
+  candidates(b, c, lastI) {
+    const nb = this.nb, n = this.n, near = new Set();
+    for (let i = 0; i < b.length; i++) {
+      if (b[i] === 0) continue;
+      for (const j of nb[i]) if (b[j] === 0) near.add(j);
+    }
+    if (!near.size) {                       // 空盘：给中心与星位
+      const edge = n >= 13 ? 3 : 2;
+      for (const x of [edge, n - 1 - edge, (n - 1) / 2 | 0])
+        for (const y of [edge, n - 1 - edge, (n - 1) / 2 | 0]) near.add(y * n + x);
+    }
+    const out = [];
+    for (const i of near) {
+      if (!this.simLegal(b, i, c, nb)) continue;
+      const x = i % n, y = (i - x) / n;
+      const d = Math.min(x, y, n - 1 - x, n - 1 - y);
+      let p = this.capScore(b, i, c, nb) + (d <= 2 ? 8 : (d === 3 ? 4 : 1));
+      if (lastI != null) {
+        const lx = lastI % n, ly = (lastI - lx) / n;
+        if (Math.abs(lx - x) + Math.abs(ly - y) <= 2) p += 9;
+      }
+      out.push({ i, p });
+    }
+    out.sort((a, b) => b.p - a.p);
+    const lim = this.n === 19 ? 42 : (this.n === 13 ? 52 : 64);
+    return out.slice(0, lim);
+  }
+  /* 模拟用走法：优先上一手附近的提子/逃子，再随机采样 */
+  rolloutMoves(b, c, lastI) {
+    const nb = this.nb, out = [];
+    if (lastI != null) {
+      const hot = [];
+      for (const j of nb[lastI]) if (b[j] === 0 && this.simLegal(b, j, c, nb))
+        hot.push({ i: j, s: this.capScore(b, j, c, nb) });
+      hot.sort((a, b) => b.s - a.s);
+      if (hot.length && hot[0].s >= 40) return [hot[0].i];
+      for (const h of hot.slice(0, 3)) out.push(h.i);
+    }
+    const L = b.length;
+    for (let k = 0; k < 48 && out.length < 14; k++) {
+      const i = (Math.random() * L) | 0;
+      if (b[i] === 0 && this.simLegal(b, i, c, nb)) out.push(i);
+    }
+    return out;
+  }
+  /* 终局静态评估：子 + 单色围空 + 气数差，返回黑方视角分 */
+  evaluate(b) {
+    const nb = this.nb;
+    let bs = 0, ws = 0;
+    for (let i = 0; i < b.length; i++) { if (b[i] === 1) bs++; else if (b[i] === 2) ws++; }
+    const owner = new Int8Array(b.length), seen = new Uint8Array(b.length);
+    for (let i = 0; i < b.length; i++) {
+      if (b[i] !== 0 || seen[i]) continue;
+      const st = [i], reg = [];
+      seen[i] = 1;
+      let border = 0;
+      while (st.length) {
+        const cur = st.pop();
+        reg.push(cur);
+        for (const j of nb[cur]) {
+          if (b[j] === 0) { if (!seen[j]) { seen[j] = 1; st.push(j); } }
+          else border |= b[j];
+        }
+      }
+      const col = border === 1 ? 1 : (border === 2 ? 2 : 0);
+      for (const p of reg) owner[p] = col;
+    }
+    let bt = 0, wt = 0;
+    for (let i = 0; i < b.length; i++) { if (owner[i] === 1) bt++; else if (owner[i] === 2) wt++; }
+    let bl = 0, wl = 0;
+    const gs = new Uint8Array(b.length);
+    for (let i = 0; i < b.length; i++) {
+      if (!b[i] || gs[i]) continue;
+      const g = this.block(b, i, nb);
+      for (const s of g.stones) gs[s] = 1;
+      if (b[i] === 1) bl += Math.min(g.libs, 4); else wl += Math.min(g.libs, 4);
+    }
+    return bs + bt - (ws + wt + this.komi) + (bl - wl) * .15;
+  }
+  rollout(b, c, lastI) {
+    const sim = Int8Array.from(b), nb = this.nb;
+    let li = lastI, moves = 0;
+    while (moves < this.rolloutDepth) {
+      const cand = this.rolloutMoves(sim, c, li);
+      if (!cand.length) break;
+      const pick = cand[(Math.random() * cand.length) | 0];
+      this.simPlay(sim, pick, c, nb);
+      li = pick; c = 3 - c; moves++;
+    }
+    return this.evaluate(sim);
+  }
+  initRoot() {
+    const root = {
+      b: this.kb, toPlay: this.toPlay, move: { i: -2, p: 0 }, parent: null,
+      visits: 0, bw: 0, children: [],
+      untried: this.candidates(this.kb, this.toPlay, null)
+    };
+    root.untried.push({ i: -1, p: -5 });   // 停一手作为兜底
+    this.root = root;
+  }
+  uctSelect(node) {
+    const logN = Math.log(node.visits + 1);
+    let best = null, bv = -Infinity;
+    for (const ch of node.children) {
+      const v = ch.visits;
+      const wr = v ? (node.toPlay === 1 ? ch.bw / v : 1 - ch.bw / v) : .5;
+      const ex = Math.sqrt(logN / (v + 1));
+      const prior = Math.max(-1, Math.min(1, ch.move.p / 60)) * .45 * ex;
+      const val = wr + 1.15 * ex + prior;
+      if (val > bv) { bv = val; best = ch; }
+    }
+    return best;
+  }
+  iterate() {
+    if (!this.root) this.initRoot();
+    let node = this.root;
+    const path = [node];
+    while (node.untried.length === 0 && node.children.length) {
+      node = this.uctSelect(node);
+      if (!node) break;
+      path.push(node);
+    }
+    if (node && node.untried.length) {
+      const mv = node.untried.shift(), b = Int8Array.from(node.b);
+      if (mv.i >= 0) this.simPlay(b, mv.i, node.toPlay, this.nb);
+      const child = {
+        b, toPlay: 3 - node.toPlay, move: mv, parent: node,
+        visits: 0, bw: 0, children: [],
+        untried: this.candidates(b, 3 - node.toPlay, mv.i >= 0 ? mv.i : null)
+      };
+      child.untried.push({ i: -1, p: -5 });
+      node.children.push(child);
+      path.push(child);
+      node = child;
+    }
+    if (!node) node = path[path.length - 1];
+    const score = this.rollout(node.b, node.toPlay, node.move.i >= 0 ? node.move.i : null);
+    const bw = score > 0 ? 1 : 0;
+    for (const nd of path) { nd.visits++; nd.bw += bw; }
+  }
+  /* 返回按访问次数排序的候选，交给真实规则逐条试（自动规避打劫禁着） */
+  rankedMoves() {
+    if (!this.root) this.initRoot();
+    const arr = this.root.children.filter(c => c.visits > 0).slice();
+    arr.sort((a, b) => b.visits - a.visits);
+    if (!arr.length) {
+      const f = this.root.untried[0] || { i: -1 };
+      return [{ i: f.i, visits: 0 }];
+    }
+    if (arr[0].move.i === -1) {
+      const alt = arr.find(c => c.move.i >= 0 && c.visits >= Math.max(3, arr[0].visits * .5));
+      if (alt) { arr.splice(arr.indexOf(alt), 1); arr.unshift(alt); }
+    }
+    return arr.map(c => ({ i: c.move.i, visits: c.visits }));
+  }
+  think(cancelled, onDone) {
+    const self = this, start = performance.now();
+    let it = 0;
+    function step() {
+      if (cancelled()) return;
+      const t0 = performance.now();
+      while (it < self.maxIter && performance.now() - t0 < 24) { self.iterate(); it++; }
+      if (cancelled()) return;
+      if (it < self.maxIter && performance.now() - start < self.maxTime) setTimeout(step, 0);
+      else onDone(self.rankedMoves());
+    }
+    this.initRoot();
+    step();
+  }
+}
+globalThis.GoAI = GoAI;
+</script>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const canvas = $('board'), ctx = canvas.getContext('2d');
+  const LETTERS = 'ABCDEFGHJKLMNOPQRST';
+  let game = new GoGame(19);
+  let mode = 'play';                 // play | score
+  let dead = new Set(), lastScore = null;
+  let W = 0, cell = 0, pad = 0;
+  let soundOn = true, audioCtx = null, msgTimer = null;
+  let aiMode = 'pvp';                  // pvp | aiB | aiW | aivai
+  let aiLevel = 'normal';
+  let aiRunning = false, aiToken = 0; // token 用于取消正在进行的思考
+
+  function isAIMode() { return aiMode !== 'pvp'; }
+  function humanColor() { return aiMode === 'aiW' ? 2 : 1; }
+  function aiColor() { return aiMode === 'aiB' ? 2 : 1; }
+  function aiControls(c) { return aiMode === 'aivai' || (isAIMode() && c === aiColor()); }
+  function cancelAI() { aiToken++; aiRunning = false; }
+
+  function maybeAI() {
+    if (mode !== 'play' || game.finished || aiRunning || !aiControls(game.toPlay)) return;
+    aiRunning = true;
+    const token = ++aiToken;
+    renderUI(); draw();
+    const ai = new GoAI(game, aiLevel);
+    ai.think(() => token !== aiToken, ranked => {
+      if (token !== aiToken || mode !== 'play' || game.finished) {
+        aiRunning = false; renderUI(); return;
+      }
+      let done = false, res = null;
+      for (const mv of ranked) {
+        if (mv.i === -1) {
+          const r = game.pass();
+          if (r.ok) { done = true; res = r; break; }
+        } else {
+          const x = mv.i % game.n, y = Math.floor(mv.i / game.n);
+          const r = game.play(x, y);
+          if (r.ok) { done = true; res = r; break; }
+        }
+      }
+      if (!done) { const r = game.pass(); if (r.ok) { done = true; res = r; } }
+      aiRunning = false;
+      if (done) beep(res && res.captured ? 160 : 300);
+      draw(); renderUI();
+      if (!done) { say('AI 已无合法着法'); return; }
+      if (res && res.finished) { enterScore(); return; }
+      if (res && res.captured) say('AI 提掉 ' + res.captured + ' 子');
+      maybeAI();                       // AI 对 AI 演示时自动续下
+    });
+  }
+
+  function stars(n) {
+    if (n === 9) return [[2,2],[2,6],[6,2],[6,6],[4,4]];
+    if (n === 13) return [[3,3],[3,6],[3,9],[6,3],[6,6],[6,9],[9,3],[9,6],[9,9]];
+    return [[3,3],[3,9],[3,15],[9,3],[9,9],[9,15],[15,3],[15,9],[15,15]];
+  }
+  function say(text) {
+    $('msg').textContent = text;
+    clearTimeout(msgTimer);
+    msgTimer = setTimeout(() => { $('msg').textContent = ''; }, 2600);
+  }
+  function beep(freq) {
+    if (!soundOn) return;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.05, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.09);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + 0.1);
+    } catch (e) { /* 静音环境不影响对弈 */ }
+  }
+  function px(i) { return pad + (i % game.n) * cell; }
+  function py(i) { return pad + Math.floor(i / game.n) * cell; }
+
+  function resize() {
+    const wrap = canvas.parentElement;
+    const cssW = Math.min(wrap.clientWidth - 16, 580);
+    const dpr = window.devicePixelRatio || 1;
+    W = cssW;
+    canvas.style.width = cssW + 'px';
+    canvas.style.height = cssW + 'px';
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssW * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cell = W / (game.n + 1);
+    pad = cell;
+    draw();
+  }
+
+  function draw() {
+    const n = game.n;
+    // 木纹底色
+    const grad = ctx.createLinearGradient(0, 0, W, W);
+    grad.addColorStop(0, '#efc884'); grad.addColorStop(.5, '#e3b46b'); grad.addColorStop(1, '#d9a85d');
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, W, W);
+    ctx.strokeStyle = 'rgba(120,80,35,.07)'; ctx.lineWidth = 1;
+    for (let k = 1; k < 14; k++) {
+      const y = W * k / 14 + Math.sin(k * 2.7) * 3;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.bezierCurveTo(W*.3, y+4, W*.7, y-4, W, y+2); ctx.stroke();
+    }
+    // 坐标
+    ctx.fillStyle = 'rgba(90,60,25,.55)';
+    ctx.font = Math.max(9, cell * .32) + 'px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < n; i++) {
+      ctx.fillText(LETTERS[i] || String(i + 1), pad + i * cell, pad * .34);
+      ctx.fillText(String(n - i), pad * .34, pad + i * cell);
+    }
+    // 网格
+    ctx.strokeStyle = 'rgba(60,40,20,.72)'; ctx.lineWidth = Math.max(1, cell * .022);
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const p = pad + i * cell;
+      ctx.moveTo(pad, p); ctx.lineTo(pad + (n - 1) * cell, p);
+      ctx.moveTo(p, pad); ctx.lineTo(p, pad + (n - 1) * cell);
+    }
+    ctx.stroke();
+    // 星位
+    ctx.fillStyle = 'rgba(55,35,15,.85)';
+    for (const [x, y] of stars(n)) {
+      ctx.beginPath(); ctx.arc(pad + x * cell, pad + y * cell, Math.max(2, cell * .075), 0, 7); ctx.fill();
+    }
+    // 领地标记
+    if (lastScore) {
+      const s = Math.max(2, cell * .13);
+      for (let i = 0; i < n * n; i++) {
+        if (lastScore.effective[i] !== 0) continue;
+        const o = lastScore.owner[i];
+        if (!o) continue;
+        ctx.fillStyle = o === 1 ? 'rgba(30,25,20,.75)' : 'rgba(255,255,255,.9)';
+        const x = pad + (i % n) * cell, y = pad + Math.floor(i / n) * cell;
+        ctx.fillRect(x - s, y - s, s * 2, s * 2);
+      }
+    }
+    // 棋子
+    const r = cell * .46;
+    for (let i = 0; i < n * n; i++) {
+      const v = game.board[i];
+      if (!v) continue;
+      const x = pad + (i % n) * cell, y = pad + Math.floor(i / n) * cell;
+      const isDead = dead.has(i);
+      ctx.globalAlpha = isDead ? .35 : 1;
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = cell * .12;
+      ctx.shadowOffsetY = cell * .06;
+      const g = ctx.createRadialGradient(x - r*.3, y - r*.35, r*.1, x, y, r);
+      if (v === 1) { g.addColorStop(0, '#5a5a5a'); g.addColorStop(1, '#0d0d0d'); }
+      else { g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#cfc9bd'); }
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      ctx.globalAlpha = 1;
+      if (isDead) {
+        ctx.strokeStyle = '#b3352c'; ctx.lineWidth = Math.max(1.5, cell * .05);
+        const d = r * .5;
+        ctx.beginPath(); ctx.moveTo(x-d,y-d); ctx.lineTo(x+d,y+d); ctx.moveTo(x+d,y-d); ctx.lineTo(x-d,y+d); ctx.stroke();
+      }
+    }
+    // 最近一手：金圈背光 + 朱红双环 + 中心点，黑白子上都看得清
+    if (game.lastMove) {
+      const { x, y } = game.lastMove;
+      const cx = pad + x * cell, cy = pad + y * cell;
+      ctx.save();
+      ctx.fillStyle = 'rgba(245,194,107,.22)';
+      ctx.beginPath(); ctx.arc(cx, cy, r * 1.22, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowColor = 'rgba(214,43,32,.85)'; ctx.shadowBlur = cell * .2;
+      ctx.strokeStyle = '#f5c26b';
+      ctx.lineWidth = Math.max(2.5, cell * .085);
+      ctx.beginPath(); ctx.arc(cx, cy, r * .97, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+      ctx.strokeStyle = '#d62b20';
+      ctx.lineWidth = Math.max(2, cell * .06);
+      ctx.beginPath(); ctx.arc(cx, cy, r * .58, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#d62b20';
+      ctx.beginPath(); ctx.arc(cx, cy, Math.max(2.5, cell * .075), 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  function renderUI() {
+    $('turnChip').className = 'chip turn' + (aiRunning ? ' thinking' : '');
+    $('turnChip').innerHTML = aiRunning
+      ? '◌ <b>AI 思考中</b>'
+      : (mode === 'score' ? '⚑ <b>数子阶段</b>'
+         : (game.toPlay === 1 ? '● <b>黑方落子</b>' : '○ <b>白方落子</b>'));
+    $('moveNo').textContent = game.moveNo;
+    $('capB').textContent = game.captures[1];
+    $('capW').textContent = game.captures[2];
+    $('undoBtn').disabled = aiRunning || game.history.length === 0;
+    $('passBtn').disabled = aiRunning || mode === 'score' || aiControls(game.toPlay);
+    $('scoreBtn').style.display = mode === 'play' ? '' : 'none';
+    $('calcBtn').style.display = mode === 'score' ? '' : 'none';
+    $('resumeBtn').style.display = mode === 'score' ? '' : 'none';
+    $('levelRow').style.display = isAIMode() ? '' : 'none';
+    $('subTitle').textContent = aiMode === 'pvp' ? '双人对弈'
+      : (aiMode === 'aivai' ? 'AI 对 AI' : '人机对战');
+    $('thinkHint').textContent = aiRunning ? '思考中…' : '';
+    $('modeHint').textContent = mode === 'score' ? '点棋子标记死子'
+      : (aiControls(game.toPlay) ? 'AI 执' + (game.toPlay === 1 ? '黑' : '白') : '点击交叉点落子');
+  }
+
+  function enterScore() {
+    if (mode === 'score') return;
+    cancelAI();
+    mode = 'score'; dead = new Set(); lastScore = null;
+    game.finished = true;
+    say('已进入数子：点击对方棋块标记死子，再点「计算胜负」');
+    $('resultBox').style.display = 'none';
+    draw(); renderUI();
+  }
+  function resume() {
+    cancelAI();
+    mode = 'play'; dead = new Set(); lastScore = null;
+    game.finished = false; game.passes = 0;
+    $('resultBox').style.display = 'none';
+    draw(); renderUI(); say('继续对弈');
+    maybeAI();
+  }
+
+  function onBoardTap(e) {
+    if (mode === 'play' && (aiRunning || aiControls(game.toPlay))) return;
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const x = Math.round((mx - pad) / cell), y = Math.round((my - pad) / cell);
+    if (!game.inside(x, y)) return;
+    if (mode === 'score') return toggleDead(game.idx(x, y));
+
+    const res = game.play(x, y);
+    if (!res.ok) { say(res.msg); return; }
+    beep(res.captured ? 165 : 320);
+    lastScore = null;
+    draw(); renderUI();
+    if (res.captured) say('提掉 ' + res.captured + ' 子');
+    maybeAI();
+  }
+
+  function toggleDead(i) {
+    const v = game.board[i];
+    if (!v) { say('请点击棋子标记死子'); return; }
+    const g = game.group(i);
+    const allDead = g.stones.every(s => dead.has(s));
+    if (allDead) g.stones.forEach(s => dead.delete(s));
+    else g.stones.forEach(s => dead.add(s));
+    lastScore = null;
+    $('resultBox').style.display = 'none';
+    draw();
+    say(allDead ? '已取消该块死子标记' : '已标记 ' + g.stones.length + ' 子为死子，请重新计算');
+  }
+
+  function calc() {
+    lastScore = game.score(dead);
+    const s = lastScore;
+    const box = $('resultBox');
+    const win = Math.abs(s.diff).toFixed(1);
+    box.innerHTML =
+      '<h2>' + s.winner + '胜 ' + win + ' 子</h2>' +
+      '<div class="line"><span>黑：活子 ' + s.blackStones + ' + 围空 ' + s.blackTerritory + '</span><b>' + s.black.toFixed(1) + '</b></div>' +
+      '<div class="line"><span>白：活子 ' + s.whiteStones + ' + 围空 ' + s.whiteTerritory + ' + 贴目 7.5</span><b>' + s.white.toFixed(1) + '</b></div>' +
+      '<div class="line"><span>公气 / 中立点</span><b>' + s.neutral + '</b></div>' +
+      '<div style="margin-top:6px;color:#9a8a72;font-size:12px">简化判定：未标记的棋子均视为活棋；有争议请标记死子后重算，或点「继续对弈」下完。</div>';
+    box.style.display = 'block';
+    draw();
+    say('数子完成');
+  }
+
+  // 事件：按下再抬起且位移很小才算落子，避免手机滑动误触
+  let downPt = null;
+  canvas.addEventListener('pointerdown', e => { downPt = { x: e.clientX, y: e.clientY }; });
+  canvas.addEventListener('pointercancel', () => { downPt = null; });
+  canvas.addEventListener('pointerup', e => {
+    if (!downPt) return;
+    const moved = Math.hypot(e.clientX - downPt.x, e.clientY - downPt.y);
+    downPt = null;
+    if (moved > 12) return;
+    onBoardTap(e);
+  });
+  $('undoBtn').onclick = () => {
+    cancelAI();
+    // 人机模式一次退回到「玩家上一次落子之前」：AI 已回应退 2 步，AI 未回应退 1 步
+    let steps = 1;
+    if (isAIMode() && aiMode !== 'aivai' && game.toPlay === humanColor()) steps = 2;
+    let n = 0;
+    while (n < steps && game.undo()) n++;
+    if (!n) { say('没有可悔的棋'); return; }
+    mode = 'play'; dead = new Set(); lastScore = null;
+    $('resultBox').style.display = 'none';
+    draw(); renderUI(); say('已悔 ' + n + ' 手');
+    maybeAI();
+  };
+  $('passBtn').onclick = () => {
+    cancelAI();
+    const r = game.pass();
+    if (!r.ok) { say(r.msg); return; }
+    beep(210);
+    draw(); renderUI();
+    if (r.finished) { enterScore(); return; }
+    say((game.toPlay === 1 ? '白' : '黑') + '方停一手，轮到' + (game.toPlay === 1 ? '黑' : '白') + '方');
+    maybeAI();
+  };
+  $('scoreBtn').onclick = enterScore;
+  $('calcBtn').onclick = calc;
+  $('resumeBtn').onclick = resume;
+
+  // 页面内确认层：不依赖浏览器原生弹窗，APP 内置浏览器里也能正常操作
+  let pendingConfirm = null;
+  function askConfirm(title, text, onOk, onCancel) {
+    $('confirmTitle').textContent = title;
+    $('confirmText').textContent = text;
+    pendingConfirm = { onOk, onCancel };
+    $('confirmMask').classList.add('show');
+  }
+  function settleConfirm(ok) {
+    const a = pendingConfirm;
+    pendingConfirm = null;
+    $('confirmMask').classList.remove('show');
+    if (a) { const fn = ok ? a.onOk : a.onCancel; if (fn) fn(); }
+  }
+  $('confirmYes').onclick = () => settleConfirm(true);
+  $('confirmNo').onclick = () => settleConfirm(false);
+  $('confirmMask').onclick = e => { if (e.target === $('confirmMask')) settleConfirm(false); };
+
+  $('resetBtn').onclick = () => {
+    const doReset = () => {
+      cancelAI();
+      game.reset(); dead = new Set(); lastScore = null; mode = 'play';
+      $('resultBox').style.display = 'none';
+      draw(); renderUI(); say('新的一局开始');
+      maybeAI();
+    };
+    if (!game.moveNo && !aiRunning) { doReset(); return; }
+    askConfirm('重新开始？', '当前已下 ' + game.moveNo + ' 手，清空后棋局和悔棋记录都会消失，无法恢复。', doReset);
+  };
+  $('sizeSel').onchange = e => {
+    const n = +e.target.value, sel = e.target;
+    const doChange = () => {
+      cancelAI();
+      game = new GoGame(n); dead = new Set(); lastScore = null; mode = 'play';
+      $('resultBox').style.display = 'none';
+      resize(); renderUI(); say('已切换为 ' + n + ' 路棋盘');
+      maybeAI();
+    };
+    if (!game.moveNo) { doChange(); return; }
+    askConfirm('切换棋盘？', '切换为 ' + n + ' 路会清空当前对局，且无法恢复。', doChange,
+               () => { sel.value = String(game.n); });
+  };
+  $('modeSel').onchange = e => {
+    const next = e.target.value;
+    const apply = () => {
+      cancelAI();
+      aiMode = next;
+      game.reset(); dead = new Set(); lastScore = null; mode = 'play';
+      $('resultBox').style.display = 'none';
+      draw(); renderUI();
+      say(next === 'pvp' ? '已切换为双人对弈'
+          : (next === 'aivai' ? 'AI 对 AI 演示开始' : '人机对战开始，你执' + (humanColor() === 1 ? '黑' : '白')));
+      maybeAI();
+    };
+    if (!game.moveNo) { apply(); return; }
+    askConfirm('切换对战模式？', '切换模式会清空当前对局，且无法恢复。', apply,
+               () => { e.target.value = aiMode; });
+  };
+  $('levelSel').onchange = e => {
+    aiLevel = e.target.value;
+    say('难度已设为「' + e.target.selectedOptions[0].text + '」，下一手生效');
+  };
+  $('soundBtn').onclick = () => {
+    soundOn = !soundOn;
+    $('soundBtn').textContent = soundOn ? '🔊' : '🔇';
+    if (soundOn) beep(320);
+  };
+  window.addEventListener('resize', resize);
+  resize(); renderUI();
+})();
+</script>
+</body>
+</html>
